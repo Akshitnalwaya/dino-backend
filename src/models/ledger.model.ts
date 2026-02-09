@@ -10,6 +10,20 @@ export class LedgerModel {
     return created;
   }
 
+  /**
+   * Find ledger entry by transaction ID and wallet ID.
+   * Used to retrieve the balance_after for idempotent responses.
+   */
+  static async findByTransactionAndWallet(
+    db: Knex | Knex.Transaction,
+    transactionId: string,
+    walletId: string,
+  ): Promise<LedgerEntry | undefined> {
+    return db('ledger_entries')
+      .where({ transaction_id: transactionId, wallet_id: walletId })
+      .first();
+  }
+
   static async findByWallet(
     db: Knex,
     walletId: string,
