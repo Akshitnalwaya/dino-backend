@@ -14,11 +14,16 @@ export interface User {
   created_at: Date;
 }
 
+/**
+ * Wallet interface matching PostgreSQL schema.
+ * Note: PostgreSQL returns DECIMAL/NUMERIC columns as strings to preserve precision.
+ * Use Decimal.js for calculations, convert to number only for API responses.
+ */
 export interface Wallet {
   id: string;
   user_id: string;
   asset_type_id: string;
-  balance: number;
+  balance: string; // PostgreSQL DECIMAL returns as string
   created_at: Date;
   updated_at: Date;
 }
@@ -27,24 +32,32 @@ export type TransactionType = 'topup' | 'bonus' | 'spend';
 export type TransactionStatus = 'pending' | 'completed' | 'failed';
 export type EntryType = 'debit' | 'credit';
 
+/**
+ * Transaction interface matching PostgreSQL schema.
+ * Note: amount is returned as string from PostgreSQL DECIMAL column.
+ */
 export interface Transaction {
   id: string;
   idempotency_key: string;
   type: TransactionType;
   status: TransactionStatus;
-  amount: number;
+  amount: string; // PostgreSQL DECIMAL returns as string
   description: string | null;
   metadata: Record<string, unknown>;
   created_at: Date;
 }
 
+/**
+ * LedgerEntry interface matching PostgreSQL schema.
+ * Note: amount and balance_after are returned as strings from PostgreSQL DECIMAL columns.
+ */
 export interface LedgerEntry {
   id: string;
   transaction_id: string;
   wallet_id: string;
   entry_type: EntryType;
-  amount: number;
-  balance_after: number;
+  amount: string; // PostgreSQL DECIMAL returns as string
+  balance_after: string; // PostgreSQL DECIMAL returns as string
   created_at: Date;
 }
 

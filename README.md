@@ -137,7 +137,7 @@ npm run dev
 | Method | Endpoint                         | Description                          |
 | ------ | -------------------------------- | ------------------------------------ |
 | GET    | `/api/v1/wallets/:userId`        | Get all wallets for a user           |
-| GET    | `/api/v1/wallets/:userId/:assetType` | Get wallet balance for a specific asset |
+| GET    | `/api/v1/wallets/:userId/:assetSymbol` | Get wallet balance for a specific asset |
 
 ### Transactions
 

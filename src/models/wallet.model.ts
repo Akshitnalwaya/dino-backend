@@ -38,7 +38,7 @@ export class WalletModel {
   static async updateBalance(
     trx: Knex.Transaction,
     walletId: string,
-    newBalance: number,
+    newBalance: string | number,
   ): Promise<void> {
     await trx('wallets').where({ id: walletId }).update({
       balance: newBalance,

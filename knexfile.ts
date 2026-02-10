@@ -36,12 +36,12 @@ const config: Record<string, Knex.Config> = {
       password: process.env.DB_PASSWORD,
     },
     migrations: {
-      directory: './src/db/migrations',
-      extension: 'ts',
+      directory: './dist/db/migrations',
+      extension: 'js',
     },
     seeds: {
-      directory: './src/db/seeds',
-      extension: 'ts',
+      directory: './dist/db/seeds',
+      extension: 'js',
     },
     pool: {
       min: 2,

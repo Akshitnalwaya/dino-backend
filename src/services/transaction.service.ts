@@ -1,4 +1,5 @@
 import { Knex } from 'knex';
+import Decimal from 'decimal.js';
 import { db } from '../config/database';
 import { config } from '../config';
 import { WalletModel } from '../models/wallet.model';
@@ -7,6 +8,9 @@ import { AssetModel } from '../models/asset.model';
 import { AppError } from '../middleware/errorHandler';
 import { findByIdempotencyKey } from '../utils/idempotency';
 import { TransactionRequest, TransactionResponse, TransactionType, Transaction, Wallet } from '../types';
+
+// Configure Decimal.js for financial calculations (20 decimal places, round half up)
+Decimal.config({ precision: 20, rounding: Decimal.ROUND_HALF_UP });
 
 /**
  * Check if error is a PostgreSQL unique constraint violation
@@ -113,17 +117,22 @@ export class TransactionService {
         const lockedSystem = lockedWallets.find((w: Wallet) => w.id === systemWallet.id)!;
         const lockedUser = lockedWallets.find((w: Wallet) => w.id === userWallet.id)!;
 
-        // 4. Check system has enough balance
-        if (Number(lockedSystem.balance) < req.amount) {
+        // 4. Use Decimal.js for precise financial calculations
+        const systemBalance = new Decimal(lockedSystem.balance);
+        const userBalance = new Decimal(lockedUser.balance);
+        const amount = new Decimal(req.amount);
+
+        // Check system has enough balance
+        if (systemBalance.lessThan(amount)) {
           throw new AppError(400, 'INSUFFICIENT_SYSTEM_BALANCE', 'System wallet has insufficient balance');
         }
 
-        // 5. Update balances
-        const newSystemBalance = Number(lockedSystem.balance) - req.amount;
-        const newUserBalance = Number(lockedUser.balance) + req.amount;
+        // 5. Calculate new balances with Decimal precision
+        const newSystemBalance = systemBalance.minus(amount);
+        const newUserBalance = userBalance.plus(amount);
 
-        await WalletModel.updateBalance(trx, systemWallet.id, newSystemBalance);
-        await WalletModel.updateBalance(trx, userWallet.id, newUserBalance);
+        await WalletModel.updateBalance(trx, systemWallet.id, newSystemBalance.toString());
+        await WalletModel.updateBalance(trx, userWallet.id, newUserBalance.toString());
 
         // 6. Create transaction record
         const [txn] = await trx('transactions')
@@ -131,7 +140,7 @@ export class TransactionService {
             idempotency_key: req.idempotencyKey,
             type,
             status: 'completed',
-            amount: req.amount,
+            amount: amount.toString(),
             description: req.description || null,
           })
           .returning('*');
@@ -141,24 +150,24 @@ export class TransactionService {
           transaction_id: txn.id,
           wallet_id: systemWallet.id,
           entry_type: 'debit',
-          amount: req.amount,
-          balance_after: newSystemBalance,
+          amount: amount.toString(),
+          balance_after: newSystemBalance.toString(),
         });
 
         await LedgerModel.createEntry(trx, {
           transaction_id: txn.id,
           wallet_id: userWallet.id,
           entry_type: 'credit',
-          amount: req.amount,
-          balance_after: newUserBalance,
+          amount: amount.toString(),
+          balance_after: newUserBalance.toString(),
         });
 
         return {
           transactionId: txn.id,
           walletId: userWallet.id,
-          newBalance: newUserBalance,
+          newBalance: newUserBalance.toNumber(),
           type: txn.type,
-          amount: Number(txn.amount),
+          amount: amount.toNumber(),
           createdAt: txn.created_at,
         };
       });
@@ -225,21 +234,26 @@ export class TransactionService {
         const lockedUser = lockedWallets.find((w: Wallet) => w.id === userWallet.id)!;
         const lockedRevenue = lockedWallets.find((w: Wallet) => w.id === revenueWallet.id)!;
 
-        // 4. Check user has enough balance
-        if (Number(lockedUser.balance) < req.amount) {
+        // 4. Use Decimal.js for precise financial calculations
+        const userBalanceDecimal = new Decimal(lockedUser.balance);
+        const revenueBalance = new Decimal(lockedRevenue.balance);
+        const amount = new Decimal(req.amount);
+
+        // Check user has enough balance
+        if (userBalanceDecimal.lessThan(amount)) {
           throw new AppError(
             400,
             'INSUFFICIENT_BALANCE',
-            `Wallet balance is ${Number(lockedUser.balance)}, cannot spend ${req.amount}`,
+            `Wallet balance is ${userBalanceDecimal.toString()}, cannot spend ${amount.toString()}`,
           );
         }
 
-        // 5. Update balances
-        const newUserBalance = Number(lockedUser.balance) - req.amount;
-        const newRevenueBalance = Number(lockedRevenue.balance) + req.amount;
+        // 5. Calculate new balances with Decimal precision
+        const newUserBalance = userBalanceDecimal.minus(amount);
+        const newRevenueBalance = revenueBalance.plus(amount);
 
-        await WalletModel.updateBalance(trx, userWallet.id, newUserBalance);
-        await WalletModel.updateBalance(trx, revenueWallet.id, newRevenueBalance);
+        await WalletModel.updateBalance(trx, userWallet.id, newUserBalance.toString());
+        await WalletModel.updateBalance(trx, revenueWallet.id, newRevenueBalance.toString());
 
         // 6. Create transaction record
         const [txn] = await trx('transactions')
@@ -247,7 +261,7 @@ export class TransactionService {
             idempotency_key: req.idempotencyKey,
             type: 'spend',
             status: 'completed',
-            amount: req.amount,
+            amount: amount.toString(),
             description: req.description || null,
           })
           .returning('*');
@@ -257,24 +271,24 @@ export class TransactionService {
           transaction_id: txn.id,
           wallet_id: userWallet.id,
           entry_type: 'debit',
-          amount: req.amount,
-          balance_after: newUserBalance,
+          amount: amount.toString(),
+          balance_after: newUserBalance.toString(),
         });
 
         await LedgerModel.createEntry(trx, {
           transaction_id: txn.id,
           wallet_id: revenueWallet.id,
           entry_type: 'credit',
-          amount: req.amount,
-          balance_after: newRevenueBalance,
+          amount: amount.toString(),
+          balance_after: newRevenueBalance.toString(),
         });
 
         return {
           transactionId: txn.id,
           walletId: userWallet.id,
-          newBalance: newUserBalance,
+          newBalance: newUserBalance.toNumber(),
           type: txn.type,
-          amount: Number(txn.amount),
+          amount: amount.toNumber(),
           createdAt: txn.created_at,
         };
       });
@@ -303,6 +317,11 @@ export class TransactionService {
    * Get transaction history for a wallet
    */
   static async getHistory(walletId: string, limit = 50, offset = 0) {
+    // Verify wallet exists before fetching history
+    const wallet = await db('wallets').where({ id: walletId }).first();
+    if (!wallet) {
+      throw new AppError(404, 'WALLET_NOT_FOUND', `Wallet with ID '${walletId}' not found`);
+    }
     return LedgerModel.findByWallet(db, walletId, limit, offset);
   }
 }
